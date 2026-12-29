@@ -1,4 +1,5 @@
 import './style.css'
+import {readAI} from './ai.js'
 import {readPage} from './ocr.js'
 import {methodParts,aisle,AISLES} from './smart.js'
 import {parseScan} from './parse.js'
@@ -85,14 +86,19 @@ let cover=b.cover||'';$('#cv').onchange=async e=>{try{cover=await shrink(e.targe
 $('form').onsubmit=async e=>{e.preventDefault();const n={...b,...Object.fromEntries(new FormData(e.target)),id:b.id||crypto.randomUUID(),cover};b.id?B[B.indexOf(b)]=n:B.push(n);await save();books(b.id&&id)}
 if(b.id)$('#rm').onclick=async()=>{if(confirm('Delete this book? Its recipes are kept.')){B=B.filter(x=>x!=b);await save();location.hash='#/books'}}}
 function scan(){let img
-app.innerHTML=`<h1>📷 Scan a Recipe Book</h1><p>Lay the page flat in good light and fill the frame.</p><label>Take a photo<input type="file" accept="image/*,.heic" capture="environment" class="f"></label><label>Or choose an existing photo<input type="file" accept="image/*,.heic" class="f"></label><div id="adj" hidden><canvas id="cv"></canvas><button id="rot">Rotate</button>${['Top','Bottom','Left','Right'].map(t=>`<label>Trim ${t.toLowerCase()}<input type="range" id="${t}" max="45" value="0"></label>`).join('')}<p>Blurry? Choose or take another photo above.</p><button id="go">Read recipe</button> <progress id="bar" max="1" value="0" hidden></progress><p id="msg" role="status"></p><button id="man" hidden>Type it in instead</button></div>`
+app.innerHTML=`<h1>📷 Scan a Recipe Book</h1><p>Lay the page flat in good light and fill the frame.</p><label>Take a photo<input type="file" accept="image/*,.heic" capture="environment" class="f"></label><label>Or choose an existing photo<input type="file" accept="image/*,.heic" class="f"></label><div id="adj" hidden><canvas id="cv"></canvas><button id="rot">Rotate</button>${['Top','Bottom','Left','Right'].map(t=>`<label>Trim ${t.toLowerCase()}<input type="range" id="${t}" max="45" value="0"></label>`).join('')}<p>Blurry? Choose or take another photo above.</p><button id="ai">Read Recipe with AI</button> <button id="go">Use basic reader</button><details id="setup" ${localStorage.wurl?'':'open'}><summary>AI scanner setup (once per device)</summary><label>Worker address<input id="wurl" type="url" value="${esc(localStorage.wurl)}"></label><label>Family code<input id="wcode" type="password" value="${esc(localStorage.wcode)}"></label></details> <progress id="bar" max="1" value="0" hidden></progress><p id="msg" role="status"></p><button id="man" hidden>Type it in instead</button></div>`
 let turn=0;const c=$('#cv')
 const draw=()=>{const side=turn%2,w=side?img.height:img.width,h=side?img.width:img.height,full=document.createElement('canvas');full.width=w;full.height=h;const x=full.getContext('2d');x.translate(w/2,h/2);x.rotate(turn*Math.PI/2);x.drawImage(img,-img.width/2,-img.height/2)
 const[t,b,l,r]=['Top','Bottom','Left','Right'].map(i=>$('#'+i).value/100);c.width=w*(1-l-r);c.height=h*(1-t-b);c.getContext('2d').drawImage(full,-w*l,-h*t)}
 app.querySelectorAll('.f').forEach(f=>f.onchange=async()=>{if(!f.files[0])return;try{const i=new Image();i.src=await shrink(f.files[0],2000);await i.decode();img=i;turn=0;$('#adj').hidden=false;draw();$('#msg').textContent='Photograph uploaded successfully.'}catch{alert('That photo could not be opened. If it is a HEIC file, take a screenshot of it and upload that instead.')}})
 app.oninput=e=>{if(e.target.type=='range')draw()}
 $('#rot').onclick=()=>{turn=(turn+1)%4;draw()}
-$('#go').onclick=async()=>{const msg=$('#msg'),bar=$('#bar'),pageImg=c.toDataURL('image/jpeg',.82),here=location.hash,lock=v=>app.querySelectorAll('input,#go,#rot').forEach(x=>x.disabled=v)
+$('#ai').onclick=async()=>{const msg=$('#msg'),url=$('#wurl').value.trim(),code=$('#wcode').value,here=location.hash,pageImg=c.toDataURL('image/jpeg',.85),btns=()=>app.querySelectorAll('input,#go,#ai,#rot')
+if(!url||!code){$('#setup').open=true;msg.textContent='Fill in the AI scanner setup first.';return}
+localStorage.wurl=url;localStorage.wcode=code;btns().forEach(x=>x.disabled=true);const bar=$('#bar');bar.hidden=false;bar.removeAttribute('value');msg.textContent='The AI is reading the page…'
+try{const{recipe,flags,raw}=await readAI(url,code,pageImg);if(location.hash!=here)return;app.oninput=null;scrollTo(0,0);edit(make({...recipe,pageImg}),true,flags,raw)}
+catch(e){if(location.hash!=here)return;btns().forEach(x=>x.disabled=false);bar.hidden=true;msg.textContent='Could not read the page: '+e.message+'.';$('#man').hidden=false;$('#man').onclick=()=>{app.oninput=null;edit(make({pageImg}),true,['Type the recipe in. Your photo is kept.'],'')}}}
+$('#go').onclick=async()=>{const msg=$('#msg'),bar=$('#bar'),pageImg=c.toDataURL('image/jpeg',.82),here=location.hash,lock=v=>app.querySelectorAll('input,#go,#ai,#rot').forEach(x=>x.disabled=v)
 const review=(text,flags,lines=[])=>{const p=parseScan(text);for(const[k,n]of[['title','title'],['ing','ingredients'],['steps','method']])if(!p[k].length)flags.push('No '+n+' found')
 lines.filter(l=>l.confidence<75&&l.text.trim()).forEach(l=>flags.push('Unclear line: '+l.text.trim()));flags.push('Compare every quantity, temperature and time with the page')
 app.oninput=null;scrollTo(0,0);edit(make({...p,pageImg}),true,flags,text)}
