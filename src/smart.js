@@ -36,8 +36,18 @@ const FR={'½':.5,'¼':.25,'¾':.75,'⅓':1/3,'⅔':2/3},WORDS='one two three fo
 const N='(?:\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d+(?:\\.\\d+)?(?:\\s?[½¼¾⅓⅔])?|[½¼¾⅓⅔]|(?:'+WORDS.join('|')+')(?![a-z]))'
 const val=s=>{const w=WORDS.indexOf(s.toLowerCase());if(w>=0)return w+1;return s.match(/\d+\/\d+|\d+(\.\d+)?|[½¼¾⅓⅔]/g).reduce((t,p)=>t+(FR[p]??(p.includes('/')?p.split('/')[0]/p.split('/')[1]:+p)),0)}
 const show=n=>{if(n>=20)return String(Math.round(n));const w=Math.floor(n+.02),r=n-w;if(r<.02)return String(w);const f=Object.keys(FR).find(x=>Math.abs(FR[x]-r)<.02);return f?(w||'')+f:String(+n.toFixed(2))}
-export function scaleLine(line,f){if(f==1||/to taste|as needed|as required|pinch|dash|handful|for greasing|for dusting|(g|kg|ml|l|oz|lb)\s*\/\s*\d|\(\s*[\d½¼¾⅓⅔]/i.test(line))return line
+function scaleStart(line,f){if(f==1||/to taste|as needed|as required|pinch|handful|for greasing|for dusting|(g|kg|ml|l|oz|lb)\s*\/\s*\d|\(\s*[\d½¼¾⅓⅔]/i.test(line))return line
 const m=new RegExp(`^(${N})(?:(\\s*(?:-|–|to)\\s*)(${N}))?`,'i').exec(line);if(!m)return line
 let rest=line.slice(m[0].length);const amount=val(m[3]||m[1])*f
-rest=rest.replace(/^(\s*)(cup|tin|can|clove|egg|lemon|lime|pint)s?\b/i,(_,sp,w)=>sp+w+(amount>1?'s':''))
+rest=rest.replace(/^(\s*(?:(?:lemon|lime|orange)\s+(?=wedge|slice))?)(cherry|cherries)\b/i,(_,sp)=>sp+(amount>1?'cherries':'cherry')).replace(/^(\s*(?:(?:lemon|lime|orange)\s+(?=wedge|slice))?)(cup|tin|can|clove|egg|lemon|lime|pint|shot|measure|part|ounce|dash|splash|wedge|slice|sprig)(?:es|s)?\b(?!\s+(?:wedge|slice|juice|wheel|twist|white|yolk))/i,(_,sp,w)=>sp+w+(amount>1?(/sh$/i.test(w)?'es':'s'):''))
 return show(val(m[1])*f)+(m[3]?m[2]+show(val(m[3])*f):'')+rest}
+const LIQUID='(?:ml|millilitres?|cl|centilitres?|litres?|l|fl\\.? ?oz|oz|ounces?|shots?|measures?|parts?|tsp|teaspoons?|tbsp|tablespoons?|cups?|dash(?:es)?|splash(?:es)?)(?![a-z])'
+export function scaleLine(line,f){if(f==1||/to taste|as needed|as required|^\W*\d+\s*:\s*\d/i.test(line))return line
+const bullet=line.match(/^[\s•▢*·-]*/)[0]
+let t=line.slice(bullet.length).replace(/⁄/g,'/').replace(/⅛/g,'1/8').replace(/^\.(\d)/,'0.$1').replace(/^(\d+)(?:\s*(?:and|&)\s*|-)(\d\/\d)/,'$1 $2')
+const num=x=>scaleStart(x,f)
+const two=new RegExp(`^(${N}\\s*${LIQUID})(\\s*/\\s*|\\s*\\(\\s*)(${N}\\s*${LIQUID})(\\s*\\))?(.*)$`,'i').exec(t)
+if(two&&!/\b(tin|can|bottle|carton)s?\b/i.test(t))return bullet+num(two[1])+two[2]+num(two[3])+(two[4]||'')+two[5]
+const end=new RegExp(`^([^\\d½¼¾⅓⅔]+?[\\s:–—-]+)(${N}\\s*${LIQUID})$`,'i').exec(t)
+if(end&&!/\b(a|an|of|to)\s+$/i.test(end[1]))return bullet+end[1]+num(end[2])
+const out=scaleStart(t,f);return out==t?line:bullet+out}
